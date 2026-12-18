@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>House of Embers — three blackjack lanes against the dealer</title>
+<meta name="description" content="House of Embers: play three hands of blackjack at once against the dealer's three totals. Suit streaks ignite Ember multipliers, face cards are tools, eight rounds, three flames.">
+<style>
+:root{
+  --felt-deep:#0b1a13; --felt:#12291c; --felt-pool:#1a3c2c;
+  --well:#0f241b; --well-line:#2a4f3e;
+  --mahogany:#1b130e; --mahogany-2:#261a11;
+  --cream:#f3ebdc; --cream-edge:#c8b79b; --ink:#1e1b18; --red:#a82c22;
+  --brass:#d9a45b; --brass-dim:#8a6a3d;
+  --ember:#e85d1a; --ember-hi:#ff8a3d;
+  --text:#efe6d5; --text-dim:#95ad9e;
+  --card-w:97px; --card-h:136px;
+  --hand-w:106px; --hand-h:149px;
+  --dealer-w:66px; --dealer-h:93px;
+  --serif:Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;
+  --sans:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:var(--sans); color:var(--text); overflow:hidden;
+  background:
+    radial-gradient(ellipse 90% 62% at 50% 30%, var(--felt-pool) 0%, var(--felt) 46%, var(--felt-deep) 100%);
+  user-select:none; -webkit-user-select:none; touch-action:manipulation;
+}
+body::before{ /* felt grain */
+  content:""; position:fixed; inset:0; pointer-events:none; opacity:.05; z-index:1;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+body::after{ /* lamp vignette */
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:1;
+  background:radial-gradient(ellipse 120% 90% at 50% 42%, transparent 55%, rgba(0,0,0,.55) 100%);
+}
+#app{position:relative;z-index:2;height:100dvh;display:flex;flex-direction:column;max-width:1180px;margin:0 auto;padding:0 14px}
+
+/* ---------- HUD ---------- */
+#hud{
+  height:50px;flex:0 0 50px;display:flex;align-items:center;gap:16px;
+  background:linear-gradient(180deg,var(--mahogany-2),var(--mahogany));
+  border:1px solid #3a2817;border-top:none;border-radius:0 0 10px 10px;
+  padding:0 14px;box-shadow:0 6px 18px rgba(0,0,0,.45);
+}
+#hud .brand{font-family:var(--serif);font-size:17px;letter-spacing:.14em;color:var(--brass);white-space:nowrap}
+#hud .brand b{color:var(--ember-hi);font-weight:normal}
+.hud-stat{display:flex;flex-direction:column;line-height:1.05;min-width:64px}
+.hud-stat .k{font-size:9px;letter-spacing:.22em;color:var(--text-dim);text-transform:uppercase}
+.hud-stat .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text)}
+.hud-stat .v small{font-size:11px;color:var(--text-dim);font-weight:600}
+#hud .spacer{flex:1}
+#lives{display:flex;gap:3px;align-items:center}
+#lives svg{width:19px;height:19px}
+.icon-btn{
+  width:34px;height:34px;border-radius:8px;border:1px solid #4a3520;cursor:pointer;
+  background:#2b1d12;color:var(--brass);font-size:15px;line-height:1;
+  display:flex;align-items:center;justify-content:center;font-family:var(--sans);
+}
+.icon-btn:hover{border-color:var(--brass);color:var(--ember-hi)}
+
+/* ---------- Table ---------- */
+#table{flex:1;display:flex;flex-direction:column;min-height:0;padding-top:8px}
+#dealer-row,#lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.dealer-cell{display:flex;flex-direction:column;align-items:center;gap:3px}
+.dealer-label{font-size:9px;letter-spacing:.26em;color:var(--text-dim);text-transform:uppercase}
+.dealer-pile{position:relative;height:calc(var(--dealer-h) + 4px);width:calc(var(--dealer-w) * 1.86)}
+.dealer-pile .card{position:absolute;top:0}
+.dealer-pile .card:nth-child(1){left:0;transform:rotate(-3deg)}
+.dealer-pile .card:nth-child(2){left:calc(var(--dealer-w) * .5);transform:rotate(1deg)}
+.dealer-pile .card:nth-child(3){left:calc(var(--dealer-w) * 1.02);transform:rotate(4.5deg)}
+.dealer-total{
+  font-variant-numeric:tabular-nums;font-weight:800;font-size:15px;color:var(--text);
+  background:rgba(0,0,0,.42);border:1px solid var(--well-line);border-radius:20px;padding:1px 12px;
+}
+.dealer-total .hidden-part{color:var(--ember-hi)}
+#lanes{flex:1;min-height:0;margin-top:6px}
+.lane{
+  position:relative;min-width:0;border:1px solid var(--well-line);border-radius:12px;
+  background:linear-gradient(180deg,rgba(15,36,27,.88),rgba(10,26,18,.94));
+  box-shadow:inset 0 2px 14px rgba(0,0,0,.55),0 1px 0 rgba(217,164,91,.08);
+  display:flex;flex-direction:column;padding:7px 8px 8px;cursor:pointer;
+  transition:border-color .15s, box-shadow .15s;
+}
+.lane.ember-lit{border-color:rgba(232,93,26,.55);box-shadow:inset 0 2px 14px rgba(0,0,0,.55),inset 0 -26px 44px rgba(232,93,26,.14),0 0 18px rgba(232,93,26,.12)}
+.lane.armed{border-color:var(--brass-dim)}
+.lane.armed:hover,.lane.drop-hot{border-color:var(--ember);box-shadow:inset 0 2px 14px rgba(0,0,0,.55),0 0 0 1px var(--ember),0 0 22px rgba(232,93,26,.28)}
+.lane-head{display:flex;align-items:center;gap:6px;min-height:24px}
+.lane-name{font-family:var(--serif);font-size:14px;letter-spacing:.18em;color:var(--brass);text-transform:uppercase}
+.cap-seal{
+  font-size:9px;font-weight:800;letter-spacing:.12em;color:#2a1a08;
+  background:radial-gradient(circle at 35% 30%,#f0c078,var(--brass) 60%,#a87c3a);
+  border-radius:50%;width:30px;height:30px;flex:0 0 30px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;
+  box-shadow:0 2px 5px rgba(0,0,0,.5),inset 0 0 0 2px rgba(90,60,20,.45);
+}
+.cap-seal small{font-size:6.5px;letter-spacing:.14em}
+.lane-total{
+  margin-left:auto;font-variant-numeric:tabular-nums;font-weight:800;font-size:19px;
+  background:rgba(0,0,0,.45);border:1px solid var(--well-line);border-radius:8px;padding:0 10px;line-height:1.35;
+}
+.lane-total.exact{color:var(--ember-hi);border-color:var(--ember)}
+.lane-total.bust{color:#ff6b5e;border-color:#7a2a22}
+.lane-total.shielded{color:#b7d8c2;border-color:#3f7a58}
+.lane-cards{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:2px 0}
+.lane-cards .card{margin-left:calc(var(--card-w) * -.34)}
+.lane-cards .card:first-child{margin-left:0}
+.lane-foot{display:flex;gap:5px;align-items:center;min-height:22px;flex-wrap:wrap}
+.pill{
+  font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  border-radius:20px;padding:2px 8px;border:1px solid var(--well-line);color:var(--text-dim);
+  display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+}
+.pill.ember{color:#ffd9b0;border-color:var(--ember);background:rgba(232,93,26,.18)}
+.pill.shield{color:#b7d8c2;border-color:#3f7a58;background:rgba(63,122,88,.16)}
+.pill.king{color:#ffe9bd;border-color:var(--brass);background:rgba(217,164,91,.14)}
+.pill.beat{margin-left:auto;color:var(--text);border-color:#3a5a48}
+.ghost{
+  position:absolute;left:50%;bottom:36px;transform:translateX(-50%) translateY(4px);z-index:6;max-width:97%;
+  font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.03em;
+  background:#140d07;border:1.5px dashed var(--ember-hi);color:#ffd9b0;border-radius:8px;
+  padding:3px 10px;opacity:0;pointer-events:none;transition:opacity .13s,transform .13s;white-space:nowrap;
+  box-shadow:0 6px 16px rgba(0,0,0,.55);
+}
+.ghost.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.ghost.bad{border-color:#ff6b5e;color:#ffc4bd}
+.ghost.good{border-color:#7fc79b;color:#cdeeda}
+.stamp{
+  position:absolute;left:50%;top:52%;z-index:7;transform:translate(-50%,-50%) rotate(-9deg) scale(2.2);
+  font-family:var(--serif);font-size:30px;font-weight:700;letter-spacing:.16em;
+  border:3px solid currentColor;border-radius:8px;padding:2px 16px;opacity:0;pointer-events:none;
+  text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 22px rgba(0,0,0,.5);background:rgba(8,16,11,.16);
+}
+.stamp.slam{animation:slam .38s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes slam{to{opacity:1;transform:translate(-50%,-50%) rotate(-9deg) scale(1)}}
+.stamp.win{color:#ffd9a0}.stamp.bust{color:#ff7a6b}.stamp.push{color:#b9c9bd}.stamp.lose{color:#e8b4ac}
+
+/* ---------- Cards ---------- */
+.card{
+  position:relative;flex:0 0 auto;border-radius:7px;
+  background:linear-gradient(160deg,#faf4e6,var(--cream) 55%,#eadfc6);
+  border:1px solid var(--cream-edge);
+  box-shadow:0 3px 7px rgba(0,0,0,.5),0 10px 18px rgba(0,0,0,.35),inset 0 0 0 3px rgba(255,255,255,.35);
+  color:var(--ink);font-family:var(--serif);
+}
+.lane-cards .card,.dealer-pile .card{width:var(--card-w);height:var(--card-h)}
+.dealer-pile .card{width:var(--dealer-w);height:var(--dealer-h)}
+.card.red{color:var(--red)}
+.card .corner{position:absolute;top:4px;left:6px;text-align:center;line-height:1}
+.card .corner.flip{top:auto;left:auto;bottom:4px;right:6px;transform:rotate(180deg)}
+.dealer-pile .card .corner.flip{display:none}
+.dealer-pile .card .tag{display:none}
+.card .corner .rank{font-size:calc(var(--card-w) * .27);font-weight:700;display:block}
+.card .corner svg{width:calc(var(--card-w) * .2);height:calc(var(--card-w) * .2);display:block;margin:1px auto 0}
+.card .pip{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.card .pip svg{width:46%;height:46%;opacity:.92}
+.card .tag{
+  position:absolute;left:50%;bottom:5px;transform:translateX(-50%);
+  font-family:var(--sans);font-size:8.5px;font-weight:800;letter-spacing:.14em;
+  color:#fff;background:var(--ember);border-radius:10px;padding:1.5px 7px;white-space:nowrap;
+}
+.card .tag.brass{background:#a87c3a}.card .tag.green{background:#3f7a58}.card .tag.ash{background:#4c4a45}
+.card.face-down{
+  background:
+    repeating-linear-gradient(45deg,rgba(217,164,91,.16) 0 5px,transparent 5px 10px),
+    repeating-linear-gradient(-45deg,rgba(217,164,91,.16) 0 5px,transparent 5px 10px),
+    linear-gradient(160deg,#3a2413,#241609);
+  border-color:#5a3d1e;
+}
+.card.face-down .pip{font-size:26px;color:var(--brass);font-family:var(--serif)}
+.card.starter{box-shadow:0 3px 7px rgba(0,0,0,.5),0 10px 18px rgba(0,0,0,.35),inset 0 0 0 3px rgba(217,164,91,.4)}
+.card.dealt{animation:deal-in .45s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes deal-in{from{transform:translateY(-46px) rotate(-7deg) scale(.82);opacity:0}}
+.card.placed{animation:place-in .3s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes place-in{from{transform:translateY(34px) scale(1.14);opacity:.4}}
+.card.revealed{animation:flip-reveal .55s ease both}
+@keyframes flip-reveal{from{transform:rotateY(88deg) rotate(4deg)}to{transform:rotateY(0) rotate(4.5deg)}}
+button:focus-visible,.lane:focus-visible{outline:2px solid var(--ember-hi);outline-offset:2px}
+.card.burning{animation:burn-away .5s ease-in both}
+@keyframes burn-away{to{transform:translateY(-30px) rotate(6deg) scale(.7);opacity:0;filter:brightness(2.2) sepia(1)}}
+
+/* ---------- Hand + actions ---------- */
+#hand-zone{flex:0 0 auto;padding:4px 0 10px}
+#hint{
+  text-align:center;font-size:13.5px;color:var(--text-dim);min-height:20px;letter-spacing:.02em;
+}
+#hint b{color:var(--ember-hi);font-weight:700}
+#hand{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin-top:25px;min-height:var(--hand-h)}
+.hand-slot{position:relative}
+.hand-slot .card{width:var(--hand-w);height:var(--hand-h);cursor:pointer;transition:transform .16s,box-shadow .16s}
+.hand-slot .card .corner .rank{font-size:calc(var(--hand-w) * .27)}
+.hand-slot .card .corner svg{width:calc(var(--hand-w) * .2);height:calc(var(--hand-w) * .2)}
+.hand-slot .card:hover{transform:translateY(-9px)}
+.hand-slot.selected .card{
+  transform:translateY(-18px);
+  box-shadow:0 0 0 2.5px var(--ember),0 14px 26px rgba(0,0,0,.55),0 0 26px rgba(232,93,26,.45);
+}
+.keycap{
+  position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);z-index:3;
+  font-size:9px;font-weight:800;color:var(--text-dim);background:#101b14;
+  border:1px solid var(--well-line);border-bottom-width:2.5px;border-radius:4px;padding:0 5px;line-height:1.5;
+}
+#actions{display:flex;justify-content:center;gap:10px;margin-top:14px;align-items:center}
+.btn{
+  font-family:var(--sans);font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--text);background:linear-gradient(180deg,#2e2013,#211609);
+  border:1px solid #55401f;border-radius:9px;padding:10px 20px;cursor:pointer;
+  box-shadow:0 4px 12px rgba(0,0,0,.45);transition:transform .1s,border-color .15s,opacity .15s;
+}
+.btn:hover:not(:disabled){border-color:var(--brass);transform:translateY(-1px)}
+.btn:disabled{opacity:.38;cursor:default}
+.btn .key{color:var(--brass);font-size:10px;margin-left:7px;letter-spacing:.05em}
+.btn.primary{
+  background:linear-gradient(180deg,var(--ember-hi),var(--ember));border-color:#ffb27a;color:#fff7ec;
+  padding:11px 34px;font-size:15px;box-shadow:0 6px 20px rgba(232,93,26,.4);
+}
+.btn.primary .key{color:#ffe3c8}
+.btn.primary:disabled{background:linear-gradient(180deg,#4a3823,#38291a);border-color:#55401f;box-shadow:none}
+
+/* ---------- Overlays ---------- */
+.overlay{
+  position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;
+  background:rgba(5,11,8,.62);padding:16px;
+}
+.overlay.open{display:flex}
+.panel{
+  background:linear-gradient(180deg,#1d2f23,#122219);border:1px solid var(--brass-dim);border-radius:14px;
+  box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 1px 0 rgba(217,164,91,.25);
+  padding:26px 30px;max-width:560px;width:100%;max-height:92dvh;overflow:auto;text-align:center;
+}
+.panel h2{font-family:var(--serif);font-weight:700;letter-spacing:.1em;color:var(--text);font-size:26px}
+.panel .sub{color:var(--text-dim);font-size:13.5px;margin-top:6px;line-height:1.55}
+.rule{height:1px;background:linear-gradient(90deg,transparent,var(--brass-dim),transparent);margin:16px 0}
+#menu{background:rgba(5,11,8,.45)}
+#menu .panel{background:linear-gradient(180deg,rgba(29,47,35,.94),rgba(16,30,21,.96));padding:34px 40px}
+#menu h1{font-family:var(--serif);font-size:52px;line-height:1.04;letter-spacing:.06em;color:var(--text)}
+#menu h1 .of{font-size:26px;color:var(--brass);letter-spacing:.3em;display:block;margin:2px 0}
+#menu h1 .embers{color:var(--ember-hi);text-shadow:0 0 30px rgba(232,93,26,.5)}
+#menu .tagline{color:var(--text-dim);font-size:14.5px;margin:14px 0 4px;line-height:1.6}
+#menu .tagline b{color:var(--text)}
+.menu-btns{display:flex;flex-direction:column;gap:10px;margin-top:20px;align-items:center}
+.menu-btns .btn{min-width:250px}
+.how-steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:6px 0 2px;text-align:left}
+.how-step{background:rgba(0,0,0,.28);border:1px solid var(--well-line);border-radius:10px;padding:12px}
+.how-step .n{font-family:var(--serif);color:var(--ember-hi);font-size:20px}
+.how-step h3{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;margin:4px 0 5px}
+.how-step p{font-size:12.5px;color:var(--text-dim);line-height:1.55}
+.legend{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+#draft .choices{display:flex;gap:14px;justify-content:center;margin-top:18px}
+.draft-choice{cursor:pointer;text-align:center;transition:transform .15s}
+.draft-choice:hover{transform:translateY(-8px)}
+.draft-choice .card{width:104px;height:146px;margin:0 auto}
+.draft-choice .card .corner .rank{font-size:28px}
+.draft-choice .card .corner svg{width:21px;height:21px}
+.draft-choice p{font-size:12px;color:var(--text-dim);margin-top:9px;max-width:120px;line-height:1.45}
+.draft-choice p b{color:var(--text);display:block;font-size:13px}
+#end .rating{font-family:var(--serif);font-size:84px;line-height:1;color:var(--ember-hi);text-shadow:0 0 40px rgba(232,93,26,.55)}
+#end .final-score{font-size:19px;font-variant-numeric:tabular-nums;margin-top:8px}
+#end .final-score small{color:var(--text-dim)}
+#banner{
+  position:fixed;left:50%;top:17%;transform:translateX(-50%) translateY(-8px);z-index:15;
+  font-family:var(--serif);font-size:27px;letter-spacing:.14em;text-align:center;color:var(--text);
+  text-shadow:0 3px 14px rgba(0,0,0,.8);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;
+  white-space:nowrap;
+}
+#banner small{display:block;font-family:var(--sans);font-size:12.5px;letter-spacing:.2em;color:var(--ember-hi);margin-top:5px;text-transform:uppercase}
+#banner.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast{
+  position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:16;
+  background:#140d07;border:1px solid var(--brass-dim);color:var(--text);border-radius:9px;
+  font-size:13px;padding:8px 16px;opacity:0;pointer-events:none;transition:opacity .25s;
+  box-shadow:0 10px 26px rgba(0,0,0,.55);white-space:nowrap;
+}
+#toast.show{opacity:1}
+#test-report{
+  position:fixed;inset:0;z-index:50;background:#0b1a13;color:#cdeeda;overflow:auto;
+  font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;padding:22px;white-space:pre-wrap;display:none;
+}
+body.shot *{animation-duration:.01s !important;transition-duration:.01s !important}
+
+/* ---------- Small screens ---------- */
+@media (max-width:700px){
+  :root{--card-w:58px;--card-h:81px;--hand-w:74px;--hand-h:104px;--dealer-w:48px;--dealer-h:67px}
+  .lane-cards .card{margin-left:calc(var(--card-w) * -.5)}
+  .lane-total{white-space:nowrap}
+  .ghost{font-size:10.5px;padding:2px 7px}
+  #app{padding:0 8px}
+  #hud{gap:9px;padding:0 9px}
+  #hud .brand{display:none}
+  .hud-stat{min-width:52px}
+  #dealer-row,#lanes{gap:8px}
+  .lane-name{font-size:11px}
+  .lane-total{font-size:16px;padding:0 7px}
+  .cap-seal{width:25px;height:25px;flex-basis:25px;font-size:8px}
+  #hand{gap:6px}
+  .keycap{display:none}
+  .btn .key{display:none}
+  #menu h1{font-size:40px}
+  .how-steps{grid-template-columns:1fr}
+  .stamp{font-size:21px}
+}
+@media (max-width:700px) and (min-height:780px){
+  :root{--card-w:66px;--card-h:93px;--hand-w:86px;--hand-h:121px;--dealer-w:54px;--dealer-h:76px}
+  .lane-cards .card{margin-left:calc(var(--card-w) * -.56)}
+}
+@media (max-width:380px), (max-height:620px){
+  :root{--card-w:52px;--card-h:73px;--hand-w:59px;--hand-h:83px;--dealer-w:40px;--dealer-h:56px}
+  .lane-cards .card{margin-left:calc(var(--card-w) * -.55)}
+  .ghost{font-size:9px;padding:2px 4px;bottom:30px;letter-spacing:0}
+  .lane-name{font-size:9.5px;letter-spacing:.08em}
+  .lane-total{font-size:13px;white-space:nowrap;padding:0 5px}
+  .lane-head{gap:3px}
+  .pill.beat{display:none}
+  #hand{margin-top:21px;gap:6px}
+  #hint{font-size:11px}
+  #hud{height:44px;flex-basis:44px}
+  .hud-stat .v{font-size:14px}
+  #hint{font-size:12px;min-height:17px}
+  #actions{margin-top:9px}
+  .btn{padding:8px 13px;font-size:11.5px}
+  .btn.primary{padding:9px 22px;font-size:13px}
+  .dealer-total{font-size:12.5px;padding:0 8px}
+  .lane{padding:5px 5px 6px}
+  .pill{font-size:8.5px;padding:1.5px 6px}
+  #menu h1{font-size:33px}
+  .panel{padding:18px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="brand">HOUSE <b>OF</b> EMBERS</div>
+    <div class="hud-stat"><span class="k">Round</span><span class="v" id="hud-round">– / 8</span></div>
+    <div class="hud-stat"><span class="k">Score</span><span class="v" id="hud-score">0</span></div>
+    <div class="hud-stat"><span class="k">Round target</span><span class="v" id="hud-target">–</span></div>
+    <div class="spacer"></div>
+    <div id="lives" title="Flames"></div>
+    <button class="icon-btn" id="btn-mute" title="Sound (M)" aria-label="Toggle sound">♪</button>
+    <button class="icon-btn" id="btn-help" title="How to play" aria-label="How to play">?</button>
+    <button class="icon-btn" id="btn-pause" title="Pause (P)" aria-label="Pause">❚❚</button>
+  </header>
+
+  <main id="table">
+    <div id="dealer-row"></div>
+    <div id="lanes"></div>
+    <section id="hand-zone">
+      <div id="hint" aria-live="polite"></div>
+      <div id="hand"></div>
+      <div id="actions">
+        <button class="btn" id="btn-burn">Burn<span class="key">B</span></button>
+        <button class="btn" id="btn-undo">Undo<span class="key">U</span></button>
+        <button class="btn primary" id="btn-resolve">Resolve<span class="key">↵</span></button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="banner"></div>
+<div id="toast"></div>
+
+<div class="overlay" id="menu">
+  <div class="panel">
+    <h1>HOUSE<span class="of">— OF —</span><span class="embers">EMBERS</span></h1>
+    <p class="tagline">Three hands of blackjack at once, against the dealer's three totals.<br>
+    Feed one hand of five cards into <b>Ember</b>, <b>Ash</b> and <b>Hearth</b> —<br>
+    three of a suit ignites, face cards are tools, and the house raises the stakes for <b>eight rounds</b>.</p>
+    <div class="menu-btns">
+      <button class="btn primary" id="btn-deal">Deal the first round</button>
+      <button class="btn" id="btn-how">How to play</button>
+    </div>
+    <p class="sub" style="margin-top:16px">Keyboard: 1–5 pick a card · Q W E choose a lane · B burn · U undo · Enter resolve</p>
+  </div>
+</div>
+
+<div class="overlay" id="how">
+  <div class="panel">
+    <h2>HOW THE HOUSE PLAYS</h2>
+    <div class="rule"></div>
+    <div class="how-steps">
+      <div class="how-step"><span class="n">1</span><h3>Three lanes</h3>
+        <p>Each lane already holds a starter card. The dealer shows a total over every lane — beat it without passing the lane's cap (21, unless the house lowers it).</p></div>
+      <div class="how-step"><span class="n">2</span><h3>Feed the fire</h3>
+        <p>Place your five hand cards one by one. Three cards of one suit in a lane ignite an <b>Ember ×2</b>. Aces count 1 or 11. One card a round may be burned instead.</p></div>
+      <div class="how-step"><span class="n">3</span><h3>Survive eight</h3>
+        <p>Winning lanes score their total and take the dealer's chips. A bust or a missed round target costs a flame — you have three. After each round, draft a new card into your deck.</p></div>
+    </div>
+    <div class="legend">
+      <span class="pill king">K · lane scores ×2</span>
+      <span class="pill shield">Q · shield: a bust clamps to the cap</span>
+      <span class="pill ember">J · swap the lane's last card back</span>
+      <span class="pill">0 Wild · any suit</span>
+      <span class="pill">−3 Ash · cools a hot lane</span>
+      <span class="pill">2 Spark · wild suit</span>
+    </div>
+    <div class="menu-btns"><button class="btn primary" id="btn-how-close">Back to the table</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="pause">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <p class="sub">The embers wait.</p>
+    <div class="menu-btns">
+      <button class="btn primary" id="btn-resume">Resume</button>
+      <button class="btn" id="btn-restart">Restart run</button>
+      <button class="btn" id="btn-pause-how">How to play</button>
+      <button class="btn" id="btn-quit">Return to menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="draft">
+  <div class="panel">
+    <h2 id="draft-title">THE HOUSE OFFERS</h2>
+    <p class="sub" id="draft-sub">Take one card into your deck for the rounds ahead.</p>
+    <div class="choices" id="draft-choices"></div>
+  </div>
+</div>
+
+<div class="overlay" id="end">
+  <div class="panel">
+    <h2 id="end-title">THE HOUSE KEEPS ITS EMBERS</h2>
+    <div class="rating" id="end-rating">S</div>
+    <p class="final-score" id="end-score"></p>
+    <p class="sub" id="end-sub"></p>
+    <div class="menu-btns">
+      <button class="btn primary" id="btn-again">Deal a new run</button>
+      <button class="btn" id="btn-end-menu">Return to menu</button>
+    </div>
+  </div>
+</div>
+
+<pre id="test-report"></pre>
+
+<script src="rules.js"></script>
+<script src="audio.js"></script>
+<script src="state.js"></script>
+<script src="render.js"></script>
+<script src="input.js"></script>
+<script src="selftest.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
